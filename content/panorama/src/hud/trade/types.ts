@@ -9,15 +9,7 @@ export interface BagItem {
     price: number;
     isIdentified: 0 | 1;
 }
-/** 库存里的单件物品 */
-export interface InventoryItem {
-    slot: number;
-    uid: string;
-    defId: string;
-    type: string;
-    condition: number;
-    isIdentified: 0 | 1;
-}
+
 /** 顾客到达事件的数据 */
 export interface CustomerArrivedData {
     uid: string;
@@ -34,7 +26,14 @@ export interface CustomerArrivedData {
     buyOfferPrice?: number;
     customerCash?: number;
 }
-
+/** 顾客想买的候选物品 */
+export interface BuyCandidate {
+    uid: string;
+    defId: string;
+    type: string;
+    condition: number;
+    price: number;
+}
 /** 交易结果事件的数据 */
 export interface DealResultData {
     uid: string;

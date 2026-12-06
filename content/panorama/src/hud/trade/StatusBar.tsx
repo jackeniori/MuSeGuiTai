@@ -41,11 +41,13 @@ export function StatusBar({ onShowHeroRelations, onToggleTradePanel, onShowInven
     return (
         <Panel style={{
             width: '100%',
-            height: '70px',
+            height: '100px',
             backgroundColor: '#0a0a0a',
+            borderTop: '2px solid #FFD700',
             borderBottom: '2px solid #FFD700',
             flowChildren: 'down',
             padding: '6px 16px',
+            marginTop: '50px'
         }}>
             {/* 第一行：天数、现金、房租、交易面板开关 */}
             <Panel style={{ flowChildren: 'right', height: '32px', horizontalAlign: 'left' }}>

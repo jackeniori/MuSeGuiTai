@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, type FC, type ReactNode } from 'react';
 import classnames from 'classnames';
-
+const windowPositions: Map<string, { x: number; y: number }> = new Map();
 interface DraggableWindowProps {
     /** 窗口标题 */
     title: string;
@@ -30,6 +30,10 @@ interface DraggableWindowProps {
     contentClassName?: string;
     /** 所属面板ID */
     panel_id?: string;
+    /** 记住位置 */
+    rememberPosition?: boolean; 
+    startOpacity?: string;
+    EndOpacity?: string;
 }
 
 /**
@@ -45,17 +49,23 @@ export const DraggableWindow: FC<DraggableWindowProps> = ({
     className = '',
     titleBarClassName = '',
     contentClassName = '',
+    rememberPosition = false,
+    startOpacity= '0.5',
+    EndOpacity= '1',
 }) => {
     const positionRef = useRef({ x: initialX, y: initialY });
     const dragStartXRef = useRef(0);
     const dragStartYRef = useRef(0);
     const parentRef = useRef<Panel | null>(null);
-    // const animationRef = useRef<AnimationWrapperExportProps | null>(null);
-
+    const pos = windowPositions.get(id);
+    if(pos){
+        initialX = pos.x ;
+        initialY = pos.y ;
+    }
     // 拖拽开始处理函数
     const handleDragStart = (panel: Panel, dragPanel: any) => {
         const parent = panel as Panel;
-        parent.style.opacity = '0.5';
+        parent.style.opacity = startOpacity;
         const cursorPosition = GameUI.GetCursorPosition();
         parentRef.current = panel.GetParent();
         // 记录鼠标初始位置
@@ -70,7 +80,7 @@ export const DraggableWindow: FC<DraggableWindowProps> = ({
     const handleDragEnd = (panel: Panel, dragPanel: Panel) => {
         const parent = panel as Panel;
         const cursorPosition = GameUI.GetCursorPosition();
-        parent.style.opacity = '0.8';
+        parent.style.opacity = EndOpacity;
         // 结束时的鼠标位置
         const offsetX = cursorPosition[0];
         const offsetY = cursorPosition[1];
@@ -92,6 +102,9 @@ export const DraggableWindow: FC<DraggableWindowProps> = ({
         }
         parent.style.x = `${newX / ry}px`;
         parent.style.y = `${newY / ry}px`;
+        if (rememberPosition) {
+            windowPositions.set(id, { x: newX, y: newY });
+        }
     };
 
     // 设置初始位置
@@ -99,8 +112,14 @@ export const DraggableWindow: FC<DraggableWindowProps> = ({
         const ry = Game.GetScreenHeight() / 1080;
         const panel = $(`#${id}`) as Panel;
         if (panel) {
-            panel.style.x = `${initialX / ry}px`;
-            panel.style.y = `${initialY / ry}px`;
+            let px: number= initialX / ry;
+            let py: number = initialY / ry;
+        if (rememberPosition) {
+            positionRef.current = { x: px * ry, y: py * ry };
+        }
+            panel.style.x = `${px}px`;
+            panel.style.y = `${py}px`;
+            
         }
     }, [initialX, initialY, id]);
 
@@ -116,10 +135,10 @@ export const DraggableWindow: FC<DraggableWindowProps> = ({
             on-ui-DragStart={handleDragStart}
             on-ui-DragEnd={handleDragEnd}
         >
-            <Panel className={classnames('window_title_bar', titleBarClassName)}>
-                <Label className="window_title" text={title} hittest={false} />
+            <Panel className={classnames('window_title_bar', titleBarClassName)} hittest={false}>
+                <Label className="window_title" text={title}  />
             </Panel>
-            <Panel className={classnames('window_content', contentClassName)}>{children}</Panel>
+            <Panel className={classnames('window_content', contentClassName)} hittest={false}  >{children}</Panel>
         </Panel>
     );
 };

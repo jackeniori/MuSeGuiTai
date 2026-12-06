@@ -37,6 +37,7 @@ export class GameMode {
             onPlayerSell({
                 PlayerID: event.PlayerID,
                 uid: event.uid,
+                itemUid: event.itemUid,
             });
         });
         // 注册英雄关系查询
@@ -45,6 +46,41 @@ export class GameMode {
                 PlayerID: event.PlayerID,
             });
         });
+        CustomGameEventManager.RegisterListener('tc_swap_inventory_item', (userId, event) => {  
+            const sourceUid = event.sourceUid;
+            const targetUid = event.targetUid;
+            if (!sourceUid || !targetUid) return;
+            const {  sourcePanelName, sourceIndex,targetPanelName, targetIndex } = parseSwapUids(sourceUid, targetUid);
+            const PlayerData = getPlayerState(event.PlayerID);
+            const isInventory = (name: string) => name === 'inventory_slot';
+            const isTradeSlot = (name: string) => name === 'trade_sell_slot';
+            print(`[暮色柜台] 玩家 ${event.PlayerID} ${sourcePanelName}, ${targetPanelName} 请求交换物品：${sourceIndex} <-> ${targetIndex}`);
+            if (sourcePanelName == 'inventory_slot' && targetPanelName == 'inventory_slot') {
+                PlayerData.inventory.SwapSlots(sourceIndex, targetIndex);
+                syncPlayerState(event.PlayerID); 
+            }else if (
+                (isInventory(sourcePanelName) && isTradeSlot(targetPanelName)) ||
+                (isTradeSlot(sourcePanelName) && isInventory(targetPanelName))
+            ) {
+            // 根据 sourceIndex 找到那个物品
+            const inventoryList = PlayerData.inventory.getItemList();
+            let item = inventoryList[sourcePanelName === 'inventory_slot' ? sourceIndex : targetIndex];
+            let sellitem = PlayerData.selectedSellItem;
+            print(`[交易确认中]`,inventoryList, item,sourcePanelName,targetPanelName,  `sourceIndex=${sourceIndex}, targetIndex=${targetIndex}`);
+            if (item) {
+                // 存入 selectedSellItem（保留 .item 外壳，前端直接能读）
+                PlayerData.selectedSellItem.AddItem(item);
+                print(`[交易] 成功选中物品: ${item.defId}`);
+            } else {
+                print(`[交易] 失败：该格没有物品`);
+            }
+            
+            syncPlayerState(event.PlayerID);
+            }
+
+        });
+
+
         //CustomGameEventManager.RegisterListener( "master", Master )  
         //监听事件 
         ListenToGameEvent("npc_spawned", keys => this.OnNpcSpawned(keys), undefined);
@@ -55,20 +91,26 @@ export class GameMode {
             const state = GameRules.State_Get();
             print(`[初始化] 游戏状态变化：state=${state}`);
 
-            // 只在游戏正式开始后初始化DOTA_GAMERULES_STATE_GAME_IN_PROGRESS  
-            if (state === GameState.GAME_IN_PROGRESS) { 
+            if (state === GameState.GAME_IN_PROGRESS) {
                 print('[初始化] 游戏开始，初始化玩家状态');
                 initHeroRegistry();
                 initAllPlayers();
 
                 for (const player of getAllPlayerStates()) {
-                    print(`[初始化] 同步玩家 ${player.playerID} 状态到 NetTable`);
-                    syncPlayerState(player.playerID);
+                    print(`[初始化] 同步玩家 ${player.PlayerID} 状态到 NetTable`);
+                    syncPlayerState(player.PlayerID);
                 }
 
                 print('[初始化] 玩家状态初始化完成');
-            }
 
+                // 【新增】生成第一批顾客
+                for (const PlayerData of getAllPlayerStates()) {
+                    Timers.CreateTimer(2, () => {
+                        print(`[初始化] 为玩家 ${PlayerData.PlayerID} 生成第一批顾客`);
+                        spawnCustomers(PlayerData.PlayerID, 3);
+                    });
+                }
+            }
         }, undefined);
     }
     private OnNpcSpawned(keys: NpcSpawnedEvent) {}
@@ -88,7 +130,53 @@ function Test(this: void,userId: EntityIndex, event: {
     }else if(event.value=='yincang'){
         CustomGameEventManager.Send_ServerToPlayer<object>( PlayerResource.GetPlayer(PlayerID), "test",{value: 'yincang'})
     }else if(event.value=='guke'){
-        spawnCustomers(PlayerID,3)
+            const playerData = getPlayerState(PlayerID);
+    if (!playerData) return;
+    
+    // 直接拿背包第一格
+    const targetSlot = playerData.inventory[0];
+        if (targetSlot && targetSlot.item) {
+            print('gukekeke')
+            playerData.selectedSellItem = targetSlot;
+            syncPlayerState(PlayerID);
+        }
     }
  
+}
+
+
+function parseSwapUids(sourceUid: string, targetUid: string): {
+    sourcePanelName: string;
+    sourceIndex: number;
+    targetPanelName: string;
+    targetIndex: number;
+} {
+    const parseOne = (uid: string) => {
+        // 如果不含横杠（比如 "trade_sell_slot"），直接返回名字和 -1
+        if (!uid.includes('-')) {
+            return { panelName: uid, index: -1 };
+        }
+        
+        const parts = uid.split('-');
+        const lastPart = parts[parts.length - 1];
+        const index = parseInt(lastPart, 10);
+        const panelName = parts.slice(0, parts.length - 1).join('-');
+        
+        // 如果解析出来是 NaN，同样返回 -1
+        if (isNaN(index)) {
+            return { panelName, index: -1 };
+        }
+        
+        return { panelName, index };
+    };
+
+    const s = parseOne(sourceUid);
+    const t = parseOne(targetUid);
+    print(`[暮色柜台] 解析交换 UIDs: sourceUid=${sourceUid} => ${s.panelName}, ${s.index}; targetUid=${targetUid} => ${t.panelName}, ${t.index}`);
+    return {
+        sourcePanelName: s.panelName,
+        sourceIndex: s.index,
+        targetPanelName: t.panelName,
+        targetIndex: t.index,
+    };
 }

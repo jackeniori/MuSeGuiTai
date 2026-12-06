@@ -6,6 +6,7 @@ import { checkQueueEmpty } from "./dayCycle";
 import { getHeroRelation } from "../player_data";
 import { getHeroState } from "./heroRegistry";
 import { getItemDef } from "../items";
+
 /** 档位配置（multiplier 是相对 accept 的系数） */
 interface TierConfig {
     multiplier: number;
@@ -25,13 +26,13 @@ const TIER_CONFIG: Record<string, TierConfig> = {
 const BASE_DISCOUNT_SINGLE = 0.9;   // 单件
 const BASE_DISCOUNT_ALL = 0.8;      // 全买
 
-function findCustomerByUid(playerID: number, uid: string): CustomerInstance | undefined {
-    const state = getPlayerState(playerID);
+function findCustomerByUid(PlayerID: PlayerID, uid: string): CustomerInstance | undefined {
+    const state = getPlayerState(PlayerID);
     return state.currentCustomerQueue.find(c => c.uid === uid);
 }
 
 /** 手动序列化 bag（服务端 Lua 没有 JSON.stringify） */
-function serializeBag(bag: ItemInstance[]): string {
+function serializeBag(bag: InventoryItem[]): string {
     const parts: string[] = [];
     for (let i = 0; i < bag.length; i++) {
         const item = bag[i];
@@ -48,15 +49,15 @@ function serializeBag(bag: ItemInstance[]): string {
  * 【新增】buyAll 参数：true 表示全买
  */
 export function onPlayerOffer(event: {
-    PlayerID: number;
+    PlayerID: PlayerID;
     uid: string;
     tier: string;
     sellIndex: number;
     buyAll?: boolean;
 }): void {
-    const playerID = event.PlayerID;
+    const PlayerID = event.PlayerID;
 
-    const customer = findCustomerByUid(playerID, event.uid);
+    const customer = findCustomerByUid(PlayerID, event.uid);
     if (!customer) {
         print(`[暮色柜台] 找不到顾客：${event.uid}`);
         return;
@@ -93,22 +94,22 @@ export function onPlayerOffer(event: {
 
         if (rejected) {
             CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-                playerID: playerID,
+                PlayerID: PlayerID,
                 uid: customer.uid,
                 accepted: 0,
                 tier: event.tier,
                 rejectReason: '价格太低，顾客生气走了',
             });
             customer.state = 'leaving';
-            leaveCustomer(playerID, customer);
+            leaveCustomer(PlayerID, customer);
             return;
         }
 
         // 现金检查
-        const state = getPlayerState(playerID);
+        const state = getPlayerState(PlayerID);
         if (state.cash < price) {
             CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-                playerID: playerID,
+                PlayerID: PlayerID,
                 uid: customer.uid,
                 accepted: 0,
                 tier: event.tier,
@@ -119,16 +120,21 @@ export function onPlayerOffer(event: {
         }
 
         state.cash -= price;
-
-        // 所有物品入库
+        const inventory = state.inventory.getItemList();
+        
+        // 👇 所有物品入库（无壳结构修改：直接遍历找 null）
         for (let i = 0; i < customer.bag.length; i++) {
             const item = customer.bag[i];
-            const emptySlot = state.inventory.find(s => s.item === null);
-            if (emptySlot) {
-                emptySlot.item = item;
-                emptySlot.count = 1;
-            } else {
-                state.inventory.push({ item: item, count: 1 });
+            let added = false;
+            for (let j = 0; j < inventory.length; j++) {
+                if (inventory[j] === null) {
+                    inventory[j] = item;
+                    added = true;
+                    break;
+                }
+            }
+            if (!added) {
+                inventory.push(item); // 如果满了，直接往后塞
             }
         }
 
@@ -151,10 +157,10 @@ export function onPlayerOffer(event: {
         }
 
         customer.state = 'done';
-        syncPlayerState(playerID);
+        syncPlayerState(PlayerID);
 
         CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 1,
             finalPrice: price,
@@ -164,7 +170,7 @@ export function onPlayerOffer(event: {
             allDone: 1,
         });
 
-        leaveCustomer(playerID, customer);
+        leaveCustomer(PlayerID, customer);
         return;
     }
 
@@ -174,7 +180,7 @@ export function onPlayerOffer(event: {
         print(`[暮色柜台] 无效 sellIndex：${event.sellIndex}`);
         return;
     }
-
+    const itemDefId = item.defId;
     const baseValue = calculateBaseValue(item);
     const price = Math.floor(baseValue * BASE_DISCOUNT_SINGLE * config.multiplier);
 
@@ -185,22 +191,22 @@ export function onPlayerOffer(event: {
 
     if (rejected) {
         CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 0,
             tier: event.tier,
             rejectReason: '价格太低，顾客生气走了',
         });
         customer.state = 'leaving';
-        leaveCustomer(playerID, customer);
+        leaveCustomer(PlayerID, customer);
         return;
     }
 
-    const state = getPlayerState(playerID);
+    const state = getPlayerState(PlayerID);
 
     if (state.cash < price) {
         CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 0,
             tier: event.tier,
@@ -211,14 +217,19 @@ export function onPlayerOffer(event: {
     }
 
     state.cash -= price;
-
-    // 入库
-    const emptySlot = state.inventory.find(s => s.item === null);
-    if (emptySlot) {
-        emptySlot.item = item;
-        emptySlot.count = 1;
-    } else {
-        state.inventory.push({ item: item, count: 1 });
+    const inventory = state.inventory.getItemList();
+    
+    // 👇 入库（无壳结构修改）
+    let added = false;
+    for (let i = 0; i < inventory.length; i++) {
+        if (inventory[i] === null) {
+            inventory[i] = item;
+            added = true;
+            break;
+        }
+    }
+    if (!added) {
+        inventory.push(item);
     }
 
     // 从 bag 移除
@@ -239,14 +250,14 @@ export function onPlayerOffer(event: {
         print(`[好感度] 派系 ${customer.faction}：${factionRel.favor - config.reputationDelta} → ${factionRel.favor}`);
     }
 
-    syncPlayerState(playerID);
+    syncPlayerState(PlayerID);
 
     const allDone = customer.bag.length === 0;
 
     if (allDone) {
         customer.state = 'done';
         CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 1,
             finalPrice: price,
@@ -256,10 +267,10 @@ export function onPlayerOffer(event: {
             remainingBag: '[]',
             allDone: 1,
         });
-        leaveCustomer(playerID, customer);
+        leaveCustomer(PlayerID, customer);
     } else {
         CustomGameEventManager.Send_ServerToAllClients('tc_deal_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 1,
             finalPrice: price,
@@ -273,59 +284,60 @@ export function onPlayerOffer(event: {
 }
 
 /** 拒绝顾客 */
-export function onPlayerRefuse(event: { PlayerID: number; uid: string }): void {
-    const playerID = event.PlayerID;
-    const customer = findCustomerByUid(playerID, event.uid);
+export function onPlayerRefuse(event: { PlayerID: PlayerID; uid: string }): void {
+    const PlayerID = event.PlayerID;
+    const customer = findCustomerByUid(PlayerID, event.uid);
     if (!customer) return;
 
     CustomGameEventManager.Send_ServerToAllClients('tc_customer_left', {
-        playerID: playerID,
+        PlayerID: PlayerID,
         uid: customer.uid,
     });
 
-    leaveCustomer(playerID, customer);
+    leaveCustomer(PlayerID, customer);
 }
 
 /** 结束交易 */
-export function onEndTrade(event: { PlayerID: number; uid: string }): void {
-    const playerID = event.PlayerID;
-    const customer = findCustomerByUid(playerID, event.uid);
+export function onEndTrade(event: { PlayerID: PlayerID; uid: string }): void {
+    const PlayerID = event.PlayerID;
+    const customer = findCustomerByUid(PlayerID, event.uid);
     if (!customer) return;
 
     CustomGameEventManager.Send_ServerToAllClients('tc_customer_left', {
-        playerID: playerID,
+        PlayerID: PlayerID,
         uid: customer.uid,
     });
 
-    leaveCustomer(playerID, customer);
+    leaveCustomer(PlayerID, customer);
 }
 
 /**
- * 玩家卖东西给顾客
+ * 玩家卖东西给顾客（按 itemUid）
  */
-export function onPlayerSell(event: { PlayerID: number; uid: string }): void {
-    const playerID = event.PlayerID;
+export function onPlayerSell(event: { PlayerID: PlayerID; uid: string; itemUid: string }): void {
+    const PlayerID = event.PlayerID;
 
-    const customer = findCustomerByUid(playerID, event.uid);
+    const customer = findCustomerByUid(PlayerID, event.uid);
     if (!customer) {
         print(`[出售] 找不到顾客：${event.uid}`);
         return;
     }
 
-    const buyReq = customer.buyRequest;
-    if (!buyReq) {
-        print(`[出售] 顾客没有购买需求`);
-        return;
+    const state = getPlayerState(PlayerID);
+    const inventory = state.inventory.getItemList();
+    
+    // 👇 按 itemUid 找库存物品索引（无壳结构修改）
+    let foundIndex = -1;
+    for (let i = 0; i < inventory.length; i++) {
+        if (inventory[i] && inventory[i].uid === event.itemUid) {
+            foundIndex = i;
+            break;
+        }
     }
 
-    const state = getPlayerState(playerID);
-
-    // 从库存找到该物品
-    const slot = state.inventory.find(s => s.item?.uid === buyReq.itemUid);
-    if (!slot || !slot.item) {
-        print(`[出售] 库存里找不到物品：${buyReq.itemUid}`);
+    if (foundIndex === -1) {
         CustomGameEventManager.Send_ServerToAllClients('tc_sell_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 0,
             reason: '物品已不在库存',
@@ -333,11 +345,19 @@ export function onPlayerSell(event: { PlayerID: number; uid: string }): void {
         return;
     }
 
-    // 【新增】检查顾客资金
+    const slotItem = inventory[foundIndex] as InventoryItem;
+
+    // 【关键】在清空库存之前，把需要的字段都存下来
+    const itemDefId = slotItem.defId;
+    const itemCondition = slotItem.condition;
+    const baseValue = calculateBaseValue(slotItem);
+    const price = Math.floor(baseValue * 0.7);
+
+    // 检查顾客资金
     const heroState = getHeroState(customer.defId);
     if (!heroState) {
         CustomGameEventManager.Send_ServerToAllClients('tc_sell_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 0,
             reason: '顾客数据丢失',
@@ -345,10 +365,9 @@ export function onPlayerSell(event: { PlayerID: number; uid: string }): void {
         return;
     }
 
-    const price = buyReq.offerPrice;
     if (heroState.cash < price) {
         CustomGameEventManager.Send_ServerToAllClients('tc_sell_result', {
-            playerID: playerID,
+            PlayerID: PlayerID,
             uid: customer.uid,
             accepted: 0,
             reason: `顾客资金不足（还差 ${price - heroState.cash} 银）`,
@@ -356,16 +375,19 @@ export function onPlayerSell(event: { PlayerID: number; uid: string }): void {
         return;
     }
 
-    // 【新增】扣顾客钱
+    // 扣顾客钱
     const cashBefore = heroState.cash;
     heroState.cash -= price;
     print(`[出售] 顾客 ${customer.defId} 现金：${cashBefore} → ${heroState.cash}`);
 
-    // 物品从库存移除
-    slot.item = null;
-    slot.count = 0;
-    state.cash += price;
+    // 👇 物品从库存移除（无壳结构修改：直接设为 null）
+    inventory[foundIndex] = null;
+    
+    // 清空已售出的选中状态（如果有的话）
+    state.selectedSellItem = null;
 
+    state.cash += price;
+    
     // 好感度 +1
     const factionRel = state.factionRelations[customer.faction];
     if (factionRel) {
@@ -377,26 +399,55 @@ export function onPlayerSell(event: { PlayerID: number; uid: string }): void {
     heroRel.favor += 1;
     print(`[好感度] 卖出 英雄 ${customer.defId}：${heroRel.favor - 1} → ${heroRel.favor}`);
 
-    // 清空购买需求
-    customer.buyRequest = undefined;
+    // 重新匹配候选（给客户端刷新用）
+    const newCandidates: any[] = [];
+    for (let i = 0; i < inventory.length; i++) {
+        const item = inventory[i];
+        if (!item) continue; // 👈 直接判断 null
+        const def = getItemDef(item.defId);
+        if (!def) continue;
+        if (customer.buyInterest.indexOf(def.type) < 0) continue;
+        const bv = calculateBaseValue(item);
+        const of = Math.floor(bv * 0.7);
+        if (of > heroState.cash) continue;
+        newCandidates.push({
+            uid: item.uid,
+            defId: item.defId,
+            type: def.type,
+            condition: item.condition,
+            price: of,
+        });
+    }
+    newCandidates.sort((a, b) => b.price - a.price);
+    const topNew = newCandidates.slice(0, 10);
 
-    syncPlayerState(playerID);
+    // 序列化
+    const parts: string[] = [];
+    for (let i = 0; i < topNew.length; i++) {
+        const c = topNew[i];
+        parts.push(`{"uid":"${c.uid}","defId":"${c.defId}","type":"${c.type}","condition":${c.condition},"price":${c.price}}`);
+    }
+    const remainingJson = `[${parts.join(',')}]`;
+
+    syncPlayerState(PlayerID);
 
     CustomGameEventManager.Send_ServerToAllClients('tc_sell_result', {
-        playerID: playerID,
+        PlayerID: PlayerID,
         uid: customer.uid,
         accepted: 1,
         price: price,
-        itemDefId: buyReq.itemDefId,
+        itemDefId: itemDefId,
+        remainingCandidates: remainingJson,
     });
 
-    print(`[出售] 玩家 ${playerID} 卖出 ${buyReq.itemDefId} 给 ${customer.uid}，价格 ${price}`);
+    print(`[出售] 玩家 ${PlayerID} 卖出 ${itemDefId}，价格 ${price}`);
 }
 
+
 /** 让顾客离开 */
-function leaveCustomer(playerID: number, customer: CustomerInstance): void {
+function leaveCustomer(PlayerID: PlayerID, customer: CustomerInstance): void {
     customer.state = 'leaving';
-    releaseCounterAndAdvance(playerID, customer.uid);
+    releaseCounterAndAdvance(PlayerID, customer.uid);
 
     const handle = EntIndexToHScript(customer.entityIndex) as CBaseEntity | undefined;
     if (handle && handle.IsBaseNPC()) {
@@ -408,12 +459,56 @@ function leaveCustomer(playerID: number, customer: CustomerInstance): void {
         Timers.CreateTimer(3, () => {
             if (npc) npc.RemoveSelf();
 
-            const state = getPlayerState(playerID);
+            const state = getPlayerState(PlayerID);
             const idx = state.currentCustomerQueue.findIndex(c => c.uid === customer.uid);
             if (idx >= 0) {
                 state.currentCustomerQueue.splice(idx, 1);
             }
-            checkQueueEmpty(playerID);
+            checkQueueEmpty(PlayerID);
         });
     }
+}
+
+export function initTradeEvents(): void {
+    
+    // 1. 监听：玩家拖拽物品到交易面板
+    CustomGameEventManager.RegisterListener("tc_select_sell_item", (userId: EntityIndex, event: any) => {
+        const itemUid = event.itemUid as string;
+        // 兼容处理 PlayerID 来源
+        const PlayerID = (event.PlayerID !== undefined ? event.PlayerID : userId) as PlayerID;
+        const playerData = getPlayerState(PlayerID); 
+        
+        if (!playerData) return;
+
+        // 在玩家的库存中寻找这个 uid 的物品
+        let targetItem: InventoryItem | null = null;
+        const inventory = playerData.inventory.getItemList();
+        for (let i = 0; i < inventory.length; i++) {
+            const item = inventory[i];
+            if (item && item.uid === itemUid) {
+                targetItem = item;
+                break;
+            }
+        }
+        
+        // 将找到的物品存入玩家数据（前端 TradePanel 需要 .item 属性，所以这里保留外壳）
+        if (targetItem) {
+            playerData.selectedSellItem = { item: targetItem, count: 1 } as any;
+        } else {
+            playerData.selectedSellItem = null;
+        }
+        
+        // 同步数据给客户端（触发 NetTable 更新）
+        syncPlayerState(PlayerID); 
+    });
+
+    // 2. 监听：玩家移除选中物品 / 关闭面板
+    CustomGameEventManager.RegisterListener("tc_clear_sell_item", (userId: EntityIndex, event: any) => {
+        const PlayerID = (event.PlayerID !== undefined ? event.PlayerID : userId) as PlayerID;
+        const playerData = getPlayerState(PlayerID);
+        if (playerData) {
+            playerData.selectedSellItem = null;
+            syncPlayerState(PlayerID);
+        }
+    });
 }

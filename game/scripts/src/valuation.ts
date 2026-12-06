@@ -4,7 +4,7 @@ import { getItemDef } from "./items";
 /**
  * 计算物品估值
  */
-export function calculateBaseValue(item: ItemInstance): number {
+export function calculateBaseValue(item: InventoryItem): number {
   const def = getItemDef(item.defId);
   if (!def) return 0;
 

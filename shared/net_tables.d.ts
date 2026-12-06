@@ -31,7 +31,9 @@ declare interface CustomNetTableDeclarations {
             rent: number;
             factionRelations: Record<string, { favor: number; level: number; unlocked: boolean }>;
             heroRelations: Record<string, { favor: number; tradeCount: number; totalTradeAmount: number }>; 
-            inventory: string;  // JSON 字符串，表示玩家的物品栏
+            inventory: InventoryItem[];  // JSON 字符串，表示玩家的物品栏
+            currentCustomer: string;
+            selectedSellItem:InventoryItem[];  // JSON 字符串，表示玩家当前选中的出售物品
         };
     };
 }

@@ -22,7 +22,7 @@ interface ItemDef {
 /** 物品定义库 */
 export const ITEM_DEFS: ItemDef[] = [
     // ========== 武器 ==========
-    { id: 'iron_sword',       name: '铁剑',     type: 'weapon', basePrice: 120,  minCondition: 0.3, maxCondition: 0.9, rarity: 'common',    iconKey: 'item_iron_branch' },
+    { id: 'iron_sword',       name: '铁剑',     type: 'weapon', basePrice: 120,  minCondition: 0.3, maxCondition: 0.9, rarity: 'common',    iconKey: 'item_boots_of_elves' },
     { id: 'steel_blade',      name: '钢刃',     type: 'weapon', basePrice: 250,  minCondition: 0.4, maxCondition: 0.95, rarity: 'uncommon', iconKey: 'item_phase_boots' },
     { id: 'enchanted_rapier', name: '附魔细剑', type: 'weapon', basePrice: 800,  minCondition: 0.5, maxCondition: 1.0, rarity: 'rare',     iconKey: 'item_bfury' },
     { id: 'dragonfang_dagger',name: '龙牙匕首', type: 'weapon', basePrice: 1500, minCondition: 0.6, maxCondition: 1.0, rarity: 'legendary',iconKey: 'item_blink' },
@@ -44,7 +44,7 @@ export const ITEM_DEFS: ItemDef[] = [
     { id: 'scroll_of_wisdom',name:'智慧卷轴', type: 'consumable', basePrice: 100, minCondition: 0.6, maxCondition: 1.0, rarity: 'common',    iconKey: 'item_tome_of_knowledge' },
 
     // ========== 材料 ==========
-    { id: 'iron_ore',       name: '铁矿石',   type: 'material', basePrice: 15,  minCondition: 0.5, maxCondition: 1.0, rarity: 'common',    iconKey: 'item_iron_branch' },
+    { id: 'iron_ore',       name: '铁矿石',   type: 'material', basePrice: 15,  minCondition: 0.5, maxCondition: 1.0, rarity: 'common',    iconKey: 'item_crimson_guard' },
     { id: 'magic_dust',     name: '魔法粉尘', type: 'material', basePrice: 45,  minCondition: 0.6, maxCondition: 1.0, rarity: 'uncommon', iconKey: 'item_magic_stick' },
     { id: 'phoenix_feather',name: '凤凰羽毛', type: 'material', basePrice: 300, minCondition: 0.8, maxCondition: 1.0, rarity: 'rare',     iconKey: 'item_hyperstone' },
 
@@ -67,7 +67,7 @@ const ITEM_MAP: Record<string, ItemDef> = ITEM_DEFS.reduce(
 
 /** 根据 id 获取物品定义 */
 export function getItemDef(id: string): ItemDef | undefined {
-    return ITEM_MAP[id];
+    return ITEM_DEFS[id];
 }
 
 /** 按类别筛选物品定义 */
@@ -81,6 +81,53 @@ export function getItemDefsByRarity(rarity: ItemDef['rarity']): ItemDef[] {
 }
 
 /** 随机取一个物品定义 */
-export function rollRandomItemDef(): ItemDef {
-    return ITEM_DEFS[RandomInt(0, ITEM_DEFS.length - 1)];
+export function rollRandomItemDef(): InventoryItem {
+    const def = ITEM_DEFS[RandomInt(0, ITEM_DEFS.length - 1)];
+    return defToInventoryItem(def);
+}
+
+export function getItemDefInventoryItem(id: number): InventoryItem {
+    const def = ITEM_DEFS[id];
+    return defToInventoryItem(def);
+}
+/**
+ * 核心转换函数：把物品模板（ItemDef）转化为物品实例（InventoryItem）
+ * 
+ * @param def       物品模板对象
+ * @param condition 指定成色（0~1）。如果不传，则自动在模板允许的范围内随机
+ * @param customUid 指定的唯一 UID。如果不传，会自动基于时间和随机数生成
+ * @returns         符合 InventoryItem 接口的真实物品实例
+ */
+export function defToInventoryItem(
+    def: ItemDef,
+    condition?: number,
+    customUid?: string
+): InventoryItem {
+    // 1. 处理成色：如果外部没传，就在模板区间内随机
+    let finalCondition: number;
+    if (condition === undefined) {
+        finalCondition = RandomFloat(def.minCondition, def.maxCondition);
+    } else {
+        // 就算外部传了，也要强制夹紧在模板允许的合法区间内，防止数据超模
+        finalCondition = Math.min(def.maxCondition, Math.max(def.minCondition, condition));
+    }
+
+    // 2. 处理价格：基础价 × 成色系数
+    // 例如：铁剑基础 120，成色 0.8 => 实际价值 96
+    const actualPrice = Math.max(1, Math.floor(def.basePrice * finalCondition));
+
+    // 3. 处理 UID：没传就自动生成一个不重复的
+    const finalUid = customUid || `${def.id}_${Time().toFixed(0)}_${RandomInt(1000, 9999)}`;
+
+    // 4. 组装并返回 InventoryItem
+    return {
+        uid: finalUid,
+        defId: def.id,
+        type: def.type,
+        condition: finalCondition,
+        price: actualPrice,
+        isIdentified: 0,
+        iconKey: def.iconKey,
+        extraTags: [def.rarity], // 把稀有度作为额外标签带上，日后做筛选很方便
+    };
 }

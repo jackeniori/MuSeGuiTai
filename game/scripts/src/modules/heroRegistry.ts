@@ -14,8 +14,8 @@ export interface HeroState {
     heroName: string;
     cash: number;
     level: number;
-    equipment: ItemInstance[];
-    bag: ItemInstance[];
+    equipment: InventoryItem[];
+    bag: InventoryItem[];
     hiredBy: number;           // -1 = 空闲，其他 = 被哪个玩家雇佣
     hireExpireDay: number;     // 到期天数
     unlocked: boolean;
@@ -36,6 +36,7 @@ export function initHeroRegistry(): void {
         { heroName: 'npc_dota_hero_antimage', displayName: '敌法师', faction: 'agility' },
         { heroName: 'npc_dota_hero_juggernaut', displayName: '剑圣', faction: 'agility' },
         { heroName: 'npc_dota_hero_windrunner', displayName: '风行者', faction: 'universal' },
+         { heroName: 'npc_dota_hero_pudge', displayName: '帕吉', faction: 'strength' }, 
         // ... 全部英雄
     ];
 

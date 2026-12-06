@@ -1,7 +1,8 @@
 
 // game/scripts/src/player_data.ts
 import { Faction, ALL_FACTIONS } from "./modules/factions";
-
+import { Inventory } from "./modules/inventory";
+import { TradeBag } from "./modules/TradeBag";
 /** 【玩家私有】玩家和某个英雄的关系 */
 export interface HeroRelation {
     favor: number;
@@ -20,17 +21,17 @@ export interface FactionRelation {
 }
 
 export interface PlayerData {
-    playerID: number;
+    PlayerID: PlayerID;
     day: number;
     phase: 'morning' | 'afternoon' | 'evening' | 'night' | 'deepNight';
     cash: number;
     rent: number;
-
+    selectedSellItem?: TradeBag;
     factionRelations: Record<Faction, FactionRelation>;
     heroRelations: Record<string, HeroRelation>;
 
-    inventory: ItemSlot[];
-    displayCase: (ItemInstance | null)[];
+    inventory: Inventory;
+    displayCase: (InventoryItem | null)[];
     employees: Employee[];
     currentCustomerQueue: CustomerInstance[];
     events: any[];
@@ -39,14 +40,10 @@ export interface PlayerData {
     dayEnded: boolean;
 }
 
-function createEmptyInventory(size: number): ItemSlot[] {
-    const slots: ItemSlot[] = [];
-    for (let i = 0; i < size; i++) slots.push({ item: null, count: 0 });
-    return slots;
-}
 
-function createEmptyDisplayCase(size: number): (ItemInstance | null)[] {
-    const slots: (ItemInstance | null)[] = [];
+
+function createEmptyDisplayCase(size: number): (InventoryItem | null)[] {
+    const slots: (InventoryItem | null)[] = [];
     for (let i = 0; i < size; i++) slots.push(null);
     return slots;
 }
@@ -60,18 +57,18 @@ function createDefaultFactionRelations(): Record<Faction, FactionRelation> {
     };
 }
 
-export function createDefaultPlayerData(playerID: number): PlayerData {
-const inventory = testdata(); 
+export function createDefaultPlayerData(playerID: PlayerID): PlayerData {
+//const inventory = testdata(); 
 
     return {
-        playerID,
+        PlayerID: playerID,
         day: 1,
         phase: 'morning',
         cash: 50000,
         rent: 10,
         factionRelations: createDefaultFactionRelations(),
         heroRelations: {},
-        inventory: inventory || createEmptyInventory(48),
+        inventory: new Inventory('player_inventory', playerID, 48),
         displayCase: createEmptyDisplayCase(6),
         employees: [],
         currentCustomerQueue: [],
@@ -79,6 +76,7 @@ const inventory = testdata();
         counterOccupiedBy: '',
         todaySpawned: false,
         dayEnded: false,
+        selectedSellItem: new TradeBag(),
     };
 }
 
@@ -97,36 +95,3 @@ export function getHeroRelation(state: PlayerData, heroName: string): HeroRelati
     return state.heroRelations[heroName];
 }
 
-function testdata() {
-    let inventory = createEmptyInventory(48);   
-    // 【新增】初始库存：5 种类型各 1~2 件，方便测试购买匹配
-    const initItems: { defId: string; condition: number }[] = [
-        // 武器
-        { defId: 'iron_sword', condition: 0.8 },
-        { defId: 'steel_blade', condition: 0.7 },
-        // 护甲
-        { defId: 'leather_vest', condition: 0.9 },
-        { defId: 'chainmail', condition: 0.6 },
-        // 饰品
-        { defId: 'copper_ring', condition: 0.85 },
-        { defId: 'silver_amulet', condition: 0.75 },
-        // 消耗品
-        { defId: 'healing_potion', condition: 0.95 },
-        { defId: 'mana_crystal', condition: 0.9 },
-        // 材料
-        { defId: 'iron_ore', condition: 0.95 },
-        { defId: 'magic_dust', condition: 0.85 },
-    ];
-
-    for (let i = 0; i < initItems.length; i++) {
-        const item = initItems[i];
-        inventory[i].item = {
-            uid: `init_${i}_${Time().toFixed(0)}`,
-            defId: item.defId,
-            condition: item.condition,
-            isIdentified: false,
-        };
-        inventory[i].count = 1;
-    }
-    return inventory;
-}

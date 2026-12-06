@@ -5,6 +5,7 @@ import {
     getAllHeroStates, setHeroState, HeroState
 } from "./heroRegistry";
 import { Faction } from "./factions";
+import { Inventory } from '../modules/inventory'; 
 
 /** 存档版本号 */
 const SAVE_VERSION = 1;
@@ -19,25 +20,25 @@ export interface SaveData {
 
 /** 全局层 */
 export interface GlobalSaveData {
-    currentDay: number;
+    currentDay: PlayerID;
     heroStates: Record<string, HeroState>;
 }
 
 /** 玩家层（只存可变字段） */
 export interface PlayerSaveData {
-    playerID: number;
+    PlayerID: PlayerID;
     day: number;
     phase: string;
     cash: number;
     rent: number;
     factionRelations: Record<Faction, { favor: number; level: number; unlocked: boolean }>;
     heroRelations: Record<string, any>;
-    inventory: ItemSlot[];
-    displayCase: (ItemInstance | null)[];
+    inventory: Inventory;
+    displayCase?: (InventoryItem | null)[];
 }
 
 /** 保存游戏：收集全局 + 所有玩家 */
-export function saveGame(currentDay: number): SaveData {
+export function saveGame(currentDay: PlayerID): SaveData {
     const data: SaveData = {
         version: SAVE_VERSION,
         savedAt: Time(),
@@ -49,8 +50,8 @@ export function saveGame(currentDay: number): SaveData {
     };
 
     for (const player of getAllPlayerStates()) {
-        data.players[player.playerID] = {
-            playerID: player.playerID,
+        data.players[player.PlayerID] = {
+            PlayerID: player.PlayerID,
             day: player.day,
             phase: player.phase,
             cash: player.cash,
@@ -67,7 +68,7 @@ export function saveGame(currentDay: number): SaveData {
 }
 
 /** 读档：还原全局 + 玩家 */
-export function loadGame(data: SaveData): number {
+export function loadGame(data: SaveData): PlayerID {
     if (data.version !== SAVE_VERSION) {
         print(`[存档] 版本不匹配：${data.version} vs ${SAVE_VERSION}`);
         return -1;
@@ -80,9 +81,9 @@ export function loadGame(data: SaveData): number {
     print(`[存档] 还原了 ${Object.keys(data.global.heroStates).length} 个英雄状态`);
 
     // 2. 还原玩家层
-    for (const playerID in data.players) {
-        const p = data.players[Number(playerID)];
-        const state = getPlayerState(Number(playerID));
+    for (const PlayerID in data.players) {
+        const p = data.players[Number(PlayerID) as unknown as PlayerID] ;
+        const state = getPlayerState(PlayerID as unknown as PlayerID);
         state.day = p.day;
         state.phase = p.phase as any;
         state.cash = p.cash;

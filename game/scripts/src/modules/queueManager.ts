@@ -5,7 +5,7 @@ import { getPlayerState } from "../state";
  * 尝试让队列第一位顾客走向柜台
  * @param playerID 玩家 ID
  */
-export function tryServeNextCustomer(playerID: number): void {
+export function tryServeNextCustomer(playerID: PlayerID): void {
     const state = getPlayerState(playerID);
 
     // 柜台已占用，不推进
@@ -51,7 +51,7 @@ export function tryServeNextCustomer(playerID: number): void {
  * @param playerID 玩家 ID
  * @param customerUid 离开的顾客 uid
  */
-export function releaseCounterAndAdvance(playerID: number, customerUid: string): void {
+export function releaseCounterAndAdvance(playerID: PlayerID, customerUid: string): void {
     const state = getPlayerState(playerID);
     if (state.counterOccupiedBy === customerUid) {
         state.counterOccupiedBy = '';

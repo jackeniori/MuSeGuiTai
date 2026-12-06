@@ -32,7 +32,7 @@ declare interface XNetTableDataJSON {
 }
 
 interface ItemSlot {
-    item: ItemInstance | null;
+    item: InventoryItem | null;
     count: number;
 }
 
@@ -47,14 +47,21 @@ declare interface CustomGameEventDeclarations {
     tc_request_hero_relations: {
         PlayerID: number;
     };
+    tc_swap_inventory_item: {
+        PlayerID: PlayerID;
+        sourceUid: string;
+        targetUid: string;
+    };
 
+    tc_select_sell_item: { PlayerID: PlayerID, itemUid: string };
+    tc_clear_sell_item: { PlayerID: number };
     /** 服务端返回英雄关系数据 */
     tc_hero_relations_response: {
-        playerID: number;
+        PlayerID: number;
         relations: string;   // JSON 字符串，因为 NetTable/事件不支持复杂嵌套
     }; 
     tc_customer_arrived: {
-        playerID: number;
+        PlayerID: number;
         uid: string;
         defId: string;
         itemDefId?: string;
@@ -62,11 +69,12 @@ declare interface CustomGameEventDeclarations {
         isIdentified?: 0 | 1;
         buyInterest: string;
         offerPrice?: number;
-        bagList: string;  
+        bagList: InventoryItem[];  
         buyItemUid?: string;
         buyItemDefId?: string;
         buyItemCondition?: number;
         buyOfferPrice?: number;
+        buyCandidates: string;
         customerCash?: number;
     };
 
@@ -74,22 +82,24 @@ declare interface CustomGameEventDeclarations {
     tc_player_sell: {
         PlayerID: number;
         uid: string;
+        itemUid: string; 
     };
 
     /** 卖出结果 */
     tc_sell_result: {
-        playerID: number;
+        PlayerID: number;
         uid: string;
         accepted: 0 | 1;
         price?: number;
         itemDefId?: string;
         reason?: string;
+        remainingCandidates?: string;
     };
-    tc_customer_left: { playerID: number;uid: string };
+    tc_customer_left: { PlayerID: number;uid: string };
     tc_update_state: { phase: string; day: number; money: number };
     // 新增：交易结果
     tc_deal_result: {
-        playerID: number;
+        PlayerID: number;
         uid: string;
         accepted: 0 | 1;
         finalPrice?: number;
@@ -131,7 +141,7 @@ declare interface CustomGameEventDeclarations {
     description?: string;
     };
 
-    ItemInstance: ItemInstance;
+    ItemInstance: InventoryItem;
 
     CustomerDef: {
     heroName: string;       // Dota英雄名，如'npc_dota_hero_axe'
@@ -151,14 +161,23 @@ declare interface CustomGameEventDeclarations {
     Employee: Employee;
 }
 // ===== 游戏状态 =====
-
-
-interface  ItemInstance {
+// ========== 单个库存格子 ==========
+interface SlotProps {
+    item: InventoryItem | null;
+    locked: boolean;
+    selected: boolean;
+    onClick: () => void;
+}
+/** 库存里的单件物品 */
+interface InventoryItem {
     uid: string;            // 唯一标识
-    defId: string;
+    defId: string;          // 物品模板ID
+    type: string;           // 物品类型（武器/防具/消耗品等）
     condition: number;      // 当前成色 0~1
-    isIdentified: boolean;
-    extraTags?: string[];
+    price: number;          // 当前价值
+    isIdentified?: 0 | 1;    // 是否已鉴定
+    iconKey: string;        // 图标资源键
+    extraTags?: string[];   // 额外标签（从 ItemInstance 合并过来）
 }
 
 // ===== 员工（第二期用） =====
@@ -176,10 +195,10 @@ interface CustomerInstance {
     uid: string;   
     defId: string; //顾客的模板定义 ID 如 "npc_dota_hero_axe"
     entityIndex: EntityIndex;    // Dota单位索引
-    playerID: number;              // 归属玩家
+    PlayerID: PlayerID;              // 归属玩家
     faction: Faction;                          // 派系，从英雄属性自动判断
     state: 'spawning' | 'walking' | 'atCounter' | 'negotiating' | 'done' | 'leaving';
-    bag: ItemInstance[]; /** 顾客携带的所有物品（可以多件） */
+    bag: InventoryItem[]; /** 顾客携带的所有物品（可以多件） */
     activeSellIndex: number; /**当前正在交易的物品在 bag 里的索引，-1 表示没有 */
     buyInterest: string[]; // 顾客想买的物品类型（如'weapon' | 'armor' | 'potion'）
     /** 顾客想买的具体物品（未来用，现在不填） */

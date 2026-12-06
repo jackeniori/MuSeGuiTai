@@ -6,9 +6,9 @@ import { getHeroProfile, getHeroState } from "./heroRegistry";
 /**
  * 处理客户端请求英雄关系数据
  */
-export function onRequestHeroRelations(event: { PlayerID: number }): void {
-    const playerID = event.PlayerID;
-    const state = getPlayerState(playerID);
+export function onRequestHeroRelations(event: { PlayerID: PlayerID }): void {
+    const PlayerID = event.PlayerID;
+    const state = getPlayerState(PlayerID);
 
     // 把 heroRelations 转成一个数组，附带英雄名和派系
     const result: Array<{
@@ -42,10 +42,10 @@ export function onRequestHeroRelations(event: { PlayerID: number }): void {
     // 按好感度绝对值排序
     result.sort((a, b) => Math.abs(b.favor) - Math.abs(a.favor));
 
-    print(`[英雄关系] 玩家 ${playerID} 有 ${result.length} 条英雄关系`);
+    print(`[英雄关系] 玩家 ${PlayerID} 有 ${result.length} 条英雄关系`);
 
     CustomGameEventManager.Send_ServerToAllClients('tc_hero_relations_response', {
-        playerID: playerID,
+        PlayerID: PlayerID,
         relations: JSON.stringify(result),
     });
 }

@@ -23,10 +23,12 @@ const FACTION_INFO: Record<string, { name: string; color: string }> = {
 };
 
 interface Props {
+    visible: boolean; 
     onClose: () => void;
 }
 
-export function HeroRelationPanel({ onClose }: Props) {
+export function HeroRelationPanel({ visible,onClose }: Props) {
+    if (!visible) return null;
     const playerID = Game.GetLocalPlayerID();
     const [heroRelations, setHeroRelations] = useState<Record<string, any>>({});
 

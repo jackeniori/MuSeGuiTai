@@ -39,7 +39,7 @@ function randomPick<T>(arr: T[]): T {
 }
 
 /** 生成顾客要卖的物品实例 */
-function createSellItem(def: CustomerDef): ItemInstance | undefined {
+function createSellItem(def: CustomerDef): InventoryItem | undefined {
     const itemDefId = randomPick(def.initialOfferItems);
     const itemDef = getItemDef(itemDefId);
     if (!itemDef) return undefined;
@@ -47,7 +47,10 @@ function createSellItem(def: CustomerDef): ItemInstance | undefined {
         uid: genUID('item'),
         defId: itemDefId,
         condition: RandomFloat(itemDef.minCondition, itemDef.maxCondition),
-        isIdentified: false,
+        isIdentified: 0,
+        type: itemDef.type,
+        price: itemDef.basePrice,
+        iconKey: itemDef.iconKey
     };
 }
 
@@ -55,16 +58,16 @@ function createSellItem(def: CustomerDef): ItemInstance | undefined {
 function createCustomerInstance(
     def: CustomerDef,
     unit: CDOTA_BaseNPC,
-    bag: ItemInstance[],
+    bag: InventoryItem[],
     buyInterest: string[],
-    playerID: number,
+    PlayerID: PlayerID,
     faction: Faction
 ): CustomerInstance {
     return {
         uid: genUID('cust'),
         defId: def.heroName,
         entityIndex: unit.entindex() as EntityIndex,
-        playerID: playerID,
+        PlayerID: PlayerID,
         faction: faction,
         state: 'walking',
         bag: bag,
@@ -77,10 +80,10 @@ function createCustomerInstance(
 
 // ========== 主逻辑 ==========
 
-export function spawnCustomers(playerID: number, count: number): void {
-    const state = getPlayerState(playerID);
+export function spawnCustomers(PlayerID: PlayerID, count: number): void {
+    const state = getPlayerState(PlayerID);
 
-    print(`[入队] spawnCustomers 收到 playerID=${playerID}, count=${count}`);
+    print(`[入队] spawnCustomers 收到 PlayerID=${PlayerID}, count=${count}`);
     
     const spawnOrigin = getEntityOrigin('tc_spawn_point');
     const waitOrigin = getEntityOrigin('tc_wait_point');
@@ -91,7 +94,7 @@ export function spawnCustomers(playerID: number, count: number): void {
     }
 
     if (state.todaySpawned && state.currentCustomerQueue.length > 0) {
-        print(`[顾客] 被 todaySpawned 挡掉：playerID=${playerID}`);
+        print(`[顾客] 被 todaySpawned 挡掉：PlayerID=${PlayerID}`);
         return;
     }
     state.todaySpawned = true;
@@ -117,7 +120,7 @@ export function spawnCustomers(playerID: number, count: number): void {
         const faction = getFactionFromAttribute(attr);
         print(`[顾客] ${def.heroName} 主属性=${attr} 派系=${faction}`);
         // 生成 bag（现在只放 1 件，未来可以放多件）
-        const bag: ItemInstance[] = [];
+        const bag: InventoryItem[] = [];
         const itemCount = RandomInt(1, 3);
         for (let j = 0; j < itemCount; j++) {
             const item = createSellItem(def);
@@ -129,7 +132,7 @@ export function spawnCustomers(playerID: number, count: number): void {
         // buyInterest 现在是数组，随机选 1 个
         const buyInterestList: string[] = [randomPick(def.buyInterest)];
 
-        const instance = createCustomerInstance(def, unit, bag, buyInterestList, playerID, faction);
+        const instance = createCustomerInstance(def, unit, bag, buyInterestList, PlayerID, faction);
 
         Timers.CreateTimer(0.1, () => {
             if (unit) {
@@ -140,15 +143,15 @@ export function spawnCustomers(playerID: number, count: number): void {
         state.currentCustomerQueue.push(instance);
         startCustomerAI(instance);
         // 【加日志】
-        print(`[入队] playerID=${playerID}，顾客 uid=${instance.uid}，队列长度=${state.currentCustomerQueue.length}`);
+        print(`[入队] PlayerID=${PlayerID}，顾客 uid=${instance.uid}，队列长度=${state.currentCustomerQueue.length}`);
     }
 
 
     
 }
 
-export function startWave(playerID: number, waveNumber: number): void {
+export function startWave(PlayerID: PlayerID, waveNumber: number): void {
     const baseCount = 3;
     const count = baseCount + waveNumber % 3;
-    spawnCustomers(playerID, count);
+    spawnCustomers(PlayerID, count);
 }
