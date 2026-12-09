@@ -67,7 +67,7 @@ const ITEM_MAP: Record<string, ItemDef> = ITEM_DEFS.reduce(
 
 /** 根据 id 获取物品定义 */
 export function getItemDef(id: string): ItemDef | undefined {
-    return ITEM_DEFS[id];
+    return ITEM_MAP[id];
 }
 
 /** 按类别筛选物品定义 */

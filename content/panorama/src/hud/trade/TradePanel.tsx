@@ -158,6 +158,17 @@ export function TradePanel({ visible, customer, selectedInventoryItem, onClose }
         });
     };
 
+    function totalSellPrice(safeSelectedItems: InventoryItem[]): number { 
+        // 👇 新增：计算售卖区所有物品的预估总价
+        if (safeSelectedItems.length === 0) return 0;
+        let sum = 0;
+        for (const item of safeSelectedItems) {
+            sum += Number(item.price) || 0;
+        }
+        return sum;
+     }
+
+    const isOverBudget: boolean = totalSellPrice(safeSelectedItems) > (Number(customer?.customerCash) || 0);
     return (
         <Panel style={{
             width: '400px', height: '800px', backgroundColor: '#1a1a1a',
@@ -173,13 +184,18 @@ export function TradePanel({ visible, customer, selectedInventoryItem, onClose }
                 bag={bag}
                 selectedIndex={selectedIndex}
                 buyAllMode={buyAllMode}
-                onSelect={(idx: number) => setSelectedIndex(idx)}
+                onSelect={(idx: number) => {
+                    // 单击某件物品时切回单件模式并高亮
+                    setBuyAllMode(false);
+                    setSelectedIndex(idx);
+                }}
+                onToggleAll={() => setBuyAllMode((prev: boolean) => !prev)}
             />
 
             {/* 👇 售卖区 UI */}
             <DraggableSlot
                 id="trade_sell_slot"
-                itemData={null}
+                //itemData={null}
                 disabled={true}
                 onSwap={onSwap}
                 Tooltip={GameUI.global.CustomTooltip}
@@ -196,15 +212,29 @@ export function TradePanel({ visible, customer, selectedInventoryItem, onClose }
                 {safeSelectedItems.length > 0 ? (
                     <Panel style={{ width: '100%', height: '100%', flowChildren: 'down' }}>
                         <Label 
-                            text={`准备卖出（共 ${String(safeSelectedItems.length)} 件）`} 
+                            text={`准备卖出（共 ${String(safeSelectedItems.length)} 件，合计 ${String(totalSellPrice(safeSelectedItems))} 银）`} 
                             style={{ color: '#4CAF50', fontSize: '14px', marginBottom: '4px' }} 
                             hittest={false} 
                         />
+                        {/* 👇 超支时额外提示 */}
+                        {isOverBudget ? (
+                            <Label 
+                                text={`⚠ 顾客只有 ${String(Number(customer?.customerCash) || 0)} 银`} 
+                                style={{ 
+                                    color: '#FF4444', 
+                                    fontSize: '12px', 
+                                    marginBottom: '4px',
+                                    horizontalAlign: 'center',
+                                }} 
+                                hittest={false} 
+                            />
+                        ) : null}
                         {/* 多件列表渲染 */}
                         <Panel style={{ width: '100%', height: '50%', flowChildren: 'right' }}>
                             {safeSelectedItems.map((item, idx) => (
                                         <InventorySlot
                                             item={item} key={item.uid || `empty-${idx}`}
+                                            onRemove={handleRemoveItem}
                                         />
                             ))}
                         </Panel>
@@ -296,7 +326,7 @@ export function TradePanel({ visible, customer, selectedInventoryItem, onClose }
 }
 
 
-function InventorySlot({ item }: any) {
+function InventorySlot({ item, onRemove }: any) {
 
     const slotRef = useRef<Panel>(null);
 
@@ -339,6 +369,9 @@ function InventorySlot({ item }: any) {
                 border: '1px solid #555',
             }}
             onactivate={() => {
+                if (onRemove && item && item.uid) {
+                    onRemove(item.uid);
+                }
             }}
             onmouseover={showTooltip}
             onmouseout={hideTooltip}

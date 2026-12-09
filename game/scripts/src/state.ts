@@ -15,15 +15,12 @@ function serializeBag(bag: any[]): string {
     for (let i = 0; i < bag.length; i++) {
         const item = bag[i];
         const def = getItemDef(item.defId);
-        const type = def ? def.type : 'unknown';
-        const iconKey = def ? def.iconKey : 'item_unknown';
+        const type = def ? def.type : (item.type || 'unknown');
+        const iconKey = def ? def.iconKey : (item.iconKey || 'item_unknown');
         const identified = item.isIdentified ? 'true' : 'false';
-        
-        // 注意：如果这里计算价格报错，可以先不传 price，让客户端算。
-        // 但如果客户端需要 price，可以像下面这样写（前提是 valuation.ts 不会导致循环依赖）：
-        // const price = calculateBaseValue(item); 
-        
-        parts.push(`{"uid":"${item.uid}","defId":"${item.defId}","iconKey":"${iconKey}","type":"${type}","condition":${item.condition},"isIdentified":${identified}}`);
+        const price = calculateBaseValue(item);
+
+        parts.push(`{"uid":"${item.uid}","defId":"${item.defId}","iconKey":"${iconKey}","type":"${type}","condition":${item.condition},"price":${price},"isIdentified":${identified}}`);
     }
     return `[${parts.join(',')}]`;
 }

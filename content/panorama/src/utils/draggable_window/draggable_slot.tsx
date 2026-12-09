@@ -6,8 +6,6 @@ import { createPortal } from 'react-panorama-x';
 interface DraggableSlotProps {
     /** 原格子的内容（正常显示在界面上） */
     children: ReactNode;
-    /** 拖拽时携带的完整数据（如 InventoryItem） */
-    itemData?: any;
     /** 是否禁用拖拽 */
     disabled?: boolean;
     /** 原格子的样式 */
@@ -25,8 +23,7 @@ interface DraggableSlotProps {
 
 export const DraggableSlot: FC<DraggableSlotProps> = ({
     children,
-    itemData,
-    disabled = false,
+    disabled,
     style,
     className = '',
     Tooltip,
@@ -46,13 +43,11 @@ export const DraggableSlot: FC<DraggableSlotProps> = ({
 
     // 拖拽开始
     const handleDragStart = (panel: Panel, draggedPanel: any): boolean => {
-        if (disabled || !itemData) return false;
-
+        if (disabled) return false;
+        $.Msg('handleDragStart',disabled)
         // 1. 隐藏 tooltip
         Tooltip?.hide?.();
         
-        // 2. 触发 React 状态更新，让幽灵节点渲染出内容
-        setDragData(itemData);
        // $.Msg('setDragData',itemData)
         // 3. 将幽灵节点赋给引擎作为预览图
         const ghost = ghostRef.current;
@@ -88,7 +83,7 @@ export const DraggableSlot: FC<DraggableSlotProps> = ({
                 ref={slotRef}
                 className={classnames('draggable_slot', className)}
                 style={style}
-                draggable={!disabled && !!itemData}
+                draggable={!disabled}
                 on-ui-DragStart={handleDragStart}
                 on-ui-DragDrop={handleDragDrop}
                 on-ui-DragEnd={handleDragEnd}

@@ -1,13 +1,14 @@
 import { initAllPlayers, getAllPlayerStates, syncPlayerState,getPlayerState } from "../state"; 
 import { PlayerData,createDefaultPlayerData } from '../player_data';
 import { spawnCustomers } from '../customerSpawn';
-import { onPlayerOffer,onPlayerRefuse,onEndTrade, onPlayerSell  } from './dealHandler';
+import { onPlayerOffer,onPlayerRefuse,onEndTrade, onPlayerSell,initTradeEvents  } from './dealHandler';
 import { initHeroRegistry } from "../modules/heroRegistry";
 import { onRequestHeroRelations } from "./heroRelationHandler"; 
 export class GameMode {
     players: {[key: number]: PlayerData};
     constructor() {
         //  注册监听事件
+        initTradeEvents()
         CustomGameEventManager.RegisterListener( "test", Test )  
         CustomGameEventManager.RegisterListener('tc_player_offer', (userId, event) => {
             onPlayerOffer({
@@ -62,20 +63,24 @@ export class GameMode {
                 (isInventory(sourcePanelName) && isTradeSlot(targetPanelName)) ||
                 (isTradeSlot(sourcePanelName) && isInventory(targetPanelName))
             ) {
-            // 根据 sourceIndex 找到那个物品
-            const inventoryList = PlayerData.inventory.getItemList();
-            let item = inventoryList[sourcePanelName === 'inventory_slot' ? sourceIndex : targetIndex];
-            let sellitem = PlayerData.selectedSellItem;
-            print(`[交易确认中]`,inventoryList, item,sourcePanelName,targetPanelName,  `sourceIndex=${sourceIndex}, targetIndex=${targetIndex}`);
-            if (item) {
-                // 存入 selectedSellItem（保留 .item 外壳，前端直接能读）
-                PlayerData.selectedSellItem.AddItem(item);
-                print(`[交易] 成功选中物品: ${item.defId}`);
-            } else {
-                print(`[交易] 失败：该格没有物品`);
-            }
-            
-            syncPlayerState(event.PlayerID);
+                // 注意：事件里的 source 是“落点面板”，target 才是“被拖起来的面板”
+                const inventoryList = PlayerData.inventory.getItemList();
+                const invIndex = sourcePanelName === 'inventory_slot' ? sourceIndex : targetIndex;
+                const item = inventoryList[invIndex];
+
+                const droppedToTrade = isTradeSlot(sourcePanelName) && isInventory(targetPanelName);
+
+                if (droppedToTrade && item && item.uid) {
+                    if (PlayerData.selectedSellItem.AddItem(item)) {
+                        // 关键：移入售卖区后从库存移除，避免交易面板和库存同时显示
+                        PlayerData.inventory.RemoveItemByUid(item.uid);
+                        print(`[交易] 物品移入售卖区并从库存移除: ${item.defId}`);
+                    }
+                } else {
+                    print(`[交易] 失败：该格没有物品`);
+                }
+
+                syncPlayerState(event.PlayerID);
             }
 
         });

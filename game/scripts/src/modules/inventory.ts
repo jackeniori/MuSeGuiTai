@@ -49,8 +49,8 @@ class Inventory {
     public  AddItem(newItem: InventoryItem): boolean {
         const itemlist = this.__itemlist
         for (let i = this.__valid_slot_min_index; i < this.__valid_slot_max_index; i++) {
-            // 找到空槽位
-            if (itemlist[i].uid === '') {
+           const slot = itemlist[i];
+            if (!slot || !slot.uid || slot.uid === '') {
                 itemlist[i] = newItem;
                 return true;
             }

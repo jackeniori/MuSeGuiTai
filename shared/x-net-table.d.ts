@@ -54,6 +54,7 @@ declare interface CustomGameEventDeclarations {
     };
 
     tc_select_sell_item: { PlayerID: PlayerID, itemUid: string };
+    tc_remove_sell_item: { PlayerID: PlayerID; itemUid: string };
     tc_clear_sell_item: { PlayerID: number };
     /** 服务端返回英雄关系数据 */
     tc_hero_relations_response: {

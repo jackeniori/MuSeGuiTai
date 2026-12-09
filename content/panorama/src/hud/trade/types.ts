@@ -7,6 +7,7 @@ export interface BagItem {
     type: string;
     condition: number;
     price: number;
+    iconKey?: string;
     isIdentified: 0 | 1;
 }
 

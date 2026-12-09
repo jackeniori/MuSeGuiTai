@@ -153,13 +153,15 @@ export function InventoryPanel({ visible, onClose, customer, onSelect, selectedU
                             const item = items[dataKey];
                             const locked = item ? isLocked(item) : false;
                             const selected = item ? item.uid === selectedUid : false;
-
+                            let disabled = false;
+                            if (item) {
+                                disabled = !item.uid || item.uid === ''
+                            }
                             return (
                                 <DraggableSlot
                                     key={slotIndex}
                                     id={`inventory_slot-${slotIndex}`}
-                                    itemData={item}
-                                    disabled={!item}
+                                    disabled={disabled}
                                     onSwap={onSwap}
                                     Tooltip={GameUI.global.CustomTooltip}
                                     style={{
